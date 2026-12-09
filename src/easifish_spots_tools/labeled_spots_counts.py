@@ -9,18 +9,17 @@ import zarr
 from dask.distributed import (Client, LocalCluster, as_completed)
 from glob import glob
 
-from zarr_tools.ngff.ngff_utils import get_spatial_dataset_voxel_spacing
-
 from pathlib import Path
 from typing import List
 
 from .cli import floattuple, inttuple
-from .io_utils.read_utils import open_array, read_array_attrs
+from .io_utils.read_utils import open_array
 from .utils.configure_dask import (ConfigureWorkerPlugin, load_dask_config)
 from .utils.configure_logging import configure_logging
+from .utils.tools_utils import get_labels_voxel_spacing
 
 
-logger:logging.Logger
+logger = logging.getLogger(__name__)
 
 
 def _define_args():
@@ -44,7 +43,6 @@ def _define_args():
                              type=str,
                              required=False,
                              help = "path to the labels container")
-
     args_parser.add_argument('--labels-voxel-spacing', '--labels_voxel_spacing',
                              dest='labels_voxel_spacing',
                              type=floattuple,
@@ -52,9 +50,7 @@ def _define_args():
                              help = "Labels voxel spacing")
     args_parser.add_argument('--expansion-factor', '--expansion_factor',
                              dest='expansion_factor',
-                             type=float,
-                             default=1,
-                             help='Sample expansion factor')
+                             type=float, default=1, help='Sample expansion factor')
 
     args_parser.add_argument('--mask',
                              dest='mask',
@@ -75,12 +71,10 @@ def _define_args():
                              type=str,
                              required=True,
                              help='Glob pattern for spots files')
-
     args_parser.add_argument('--timeindex',
                              dest='labels_timeindex',
                              type=int,
                              help='Time index from the labels OME ZARR used for spots counting')
-
     args_parser.add_argument('--channel',
                              dest='labels_channel',
                              type=int,
@@ -102,7 +96,6 @@ def _define_args():
                              dest='worker_cpus',
                              type=int, default=1,
                              help='Number of cpus allocated to a dask worker')
-
     args_parser.add_argument('--processing-blocksize',
                              dest='processing_blocksize',
                              metavar='X,Y,Z',
@@ -149,44 +142,7 @@ def _get_spots_counts(args):
     
     cluster_client.register_plugin(worker_config, name='WorkerConfig')
 
-    labels_attrs = read_array_attrs(args.labels_container, args.labels_dataset)
-    labels_shape = labels_attrs['array_shape']
-    logger.info(f'Labels image {args.labels_container} {args.labels_dataset} shape: {labels_shape}')
-
-    if args.labels_voxel_spacing:
-        labels_voxel_spacing = np.array(args.labels_voxel_spacing)
-        logger.info(f'Labels voxel spacing from arg: {labels_voxel_spacing}')
-    else:
-        # get label voxel spacing from labels image attributes
-        labels_voxel_spacing = get_spatial_dataset_voxel_spacing(labels_attrs, args.labels_dataset)
-        logger.info((
-            f'Labels voxel spacing from labels container {args.labels_container} '
-            f'and labels dataset {args.labels_dataset}: {labels_voxel_spacing}'
-        ))
-
-    if labels_voxel_spacing is None:
-        # the segmentation image does not have information about the voxel spacing
-        # try to get that info from the image
-        image_attrs = read_array_attrs(args.image_container, args.image_dataset)
-        image_voxel_spacing = np.array(get_spatial_dataset_voxel_spacing(image_attrs, args.image_dataset))
-        logger.info((
-            f'Spots source voxel spacing from image container {args.image_container} '
-            f'and labels dataset {args.image_dataset}: {image_voxel_spacing}'
-        ))
-        image_shape = np.array(image_attrs['array_shape'])
-        labels_voxel_spacing = image_voxel_spacing  * image_shape / np.array(labels_shape)
-        logger.info((
-            f'Labels voxel spacing from image and labels shapes {image_shape} / {labels_shape} '
-            f'is {labels_voxel_spacing} '
-        ))
-
-    if labels_voxel_spacing is not None:
-        if args.expansion_factor > 0:
-            labels_voxel_spacing = np.array(labels_voxel_spacing) / args.expansion_factor
-    else:
-        labels_voxel_spacing = np.array((1,) * 3)
-
-    logger.info(f'Labels voxel spacing at {args.labels_dataset}: {labels_voxel_spacing}')
+    labels_voxel_spacing = get_labels_voxel_spacing(args)
 
     processing_blocksize = args.processing_blocksize[::-1] if args.processing_blocksize else None
 

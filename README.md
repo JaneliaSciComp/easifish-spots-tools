@@ -85,6 +85,20 @@ python -m easifish_spots_tools.labeled_spots_counts \
 - `--channel`: Channel index for the labels
 - `--voxel-spacing`: Voxel spacing (X,Y,Z) if not in metadata
 
+### Assign Spots to Labels
+
+`assign_spots` takes the same labels/spacing/mask/ROI/dask options as `labeled_spots_counts`, but instead of aggregating counts it writes each input spots file with an extra `label_id` column (0 = background / no label found).
+
+```bash
+python -m easifish_spots_tools.assign_spots \
+  --labels-container /path/to/labels.zarr \
+  --labels-subpath /labels \
+  --spots-pattern "/path/to/spots/*.csv" \
+  -o /path/to/output_dir
+```
+
+Output files keep the input file names (so the output directory must differ from the input one); `--label-column` renames the added column.
+
 ### 3. Extract Spot Region Properties
 
 Extract detailed region properties and statistics for spots within labeled regions.
